@@ -16,6 +16,17 @@ from __future__ import annotations
 STRUCTURAL_BOOST_PER_FIELD = 0.1
 
 
+def _has_value(value) -> bool:
+    """Return True when a context field is non-empty."""
+    if value is None:
+        return False
+
+    if isinstance(value, list):
+        return len(value) > 0
+
+    return True
+
+
 def fuse(
     vector_results: list[dict],
     contexts: dict[str, dict],
@@ -34,20 +45,43 @@ def fuse(
       - "score" (float): the FUSED score (NOT the raw vector score)
       - "context" (dict): the context dict from `contexts`
     Ordered by fused score DESC.
-
-    Fusion rule (use this exact rule):
-      final_score = vector_score
-                  + STRUCTURAL_BOOST_PER_FIELD * (1 if cuisine is non-empty else 0)
-                  + STRUCTURAL_BOOST_PER_FIELD * (1 if author  is non-empty else 0)
-                  + STRUCTURAL_BOOST_PER_FIELD * (1 if ingredients is non-empty else 0)
-
-    A "non-empty" context field is one that is not None and (for the list
-    field) not an empty list.
     """
-    # TODO: For each entry in vector_results, look up its context dict,
-    #       compute the fused score per the rule above, and assemble the
-    #       output dict.
+    fused_results = []
 
-    # TODO: Sort the resulting list by fused score DESC and return it.
+    for result in vector_results:
+        recipe_id = result["recipe_id"]
 
-    raise NotImplementedError("fuse not implemented")
+        context = contexts.get(
+            recipe_id,
+            {
+                "cuisine": None,
+                "author": None,
+                "ingredients": [],
+            },
+        )
+
+        final_score = float(result["score"])
+
+        if _has_value(context.get("cuisine")):
+            final_score += STRUCTURAL_BOOST_PER_FIELD
+
+        if _has_value(context.get("author")):
+            final_score += STRUCTURAL_BOOST_PER_FIELD
+
+        if _has_value(context.get("ingredients")):
+            final_score += STRUCTURAL_BOOST_PER_FIELD
+
+        fused_results.append(
+            {
+                "recipe_id": recipe_id,
+                "name": result["name"],
+                "score": final_score,
+                "context": context,
+            }
+        )
+
+    return sorted(
+        fused_results,
+        key=lambda item: item["score"],
+        reverse=True,
+    )

@@ -19,11 +19,35 @@ def expand_context(driver, recipe_id: str) -> dict:
       - "ingredients" (list[str]): the names of all linked :Ingredient nodes
         (sorted alphabetically for deterministic ordering)
     """
-    # TODO: Write a single Cypher query that starts from the :Recipe with
-    #       the given id and gathers, via OPTIONAL MATCH, the linked
-    #       :Cuisine name, :Author name, and the collected :Ingredient names.
+    cypher = """
+    MATCH (r:Recipe {id: $id})
+    OPTIONAL MATCH (r)-[:OF_CUISINE]->(c:Cuisine)
+    OPTIONAL MATCH (r)-[:BY_AUTHOR]->(a:Author)
+    OPTIONAL MATCH (r)-[:USES_INGREDIENT]->(i:Ingredient)
+    RETURN
+        c.name AS cuisine,
+        a.name AS author,
+        collect(DISTINCT i.name) AS ingredients
+    """
 
-    # TODO: Return the result as the documented dict shape (alphabetize
-    #       the ingredient list so output is deterministic).
+    with driver.session() as session:
+        row = session.run(cypher, id=recipe_id).single()
 
-    raise NotImplementedError("expand_context not implemented")
+    if row is None:
+        return {
+            "cuisine": None,
+            "author": None,
+            "ingredients": [],
+        }
+
+    ingredients = [
+        ingredient
+        for ingredient in row["ingredients"]
+        if ingredient is not None
+    ]
+
+    return {
+        "cuisine": row["cuisine"],
+        "author": row["author"],
+        "ingredients": sorted(ingredients),
+    }
